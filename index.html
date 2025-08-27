@@ -11,11 +11,17 @@
   #quiz-container { padding: 10px; }
   button { padding: 10px 20px; font-size: 16px; margin: 5px; }
   #feedback { margin: 10px; font-weight: bold; }
+  .port-label {
+    font-size: 12px;
+    color: darkblue;
+    font-weight: bold;
+    white-space: nowrap;
+    text-shadow: 1px 1px 2px white;
+  }
 </style>
 </head>
 <body>
 
-<h1>Seehäfen- und Seewege-Quiz</h1>
 <div id="quiz-container">
   <p id="progress">Frage 0 von 10</p>
   <p id="question">Klicke auf die Karte, um <span id="item-name"></span> zu platzieren.</p>
@@ -23,16 +29,26 @@
   <div id="feedback"></div>
   <button id="confirm" disabled>Auswahl bestätigen</button>
   <button id="next">Neuer Hafen/Seeweg</button>
+  <label><input type="checkbox" id="showCountries"> Ländernamen</label>
+  <label><input type="checkbox" id="showItems"> Alles anzeigen</label>
 </div>
 <div id="map"></div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
 <script>
+
 // Karte ohne Labels
 const map = L.map('map', { worldCopyJump: true }).setView([20, 0], 2);
 L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_nolabels/{z}/{x}/{y}.png', {
   attribution: '', subdomains: 'abcd', maxZoom: 19
 }).addTo(map);
+
+const countryLabels = L.tileLayer(
+  'https://cartodb-basemaps-a.global.ssl.fastly.net/light_only_labels/{z}/{x}/{y}.png',
+  { attribution:'', subdomains:'abcd', maxZoom:19 }
+);
+// countryLabels.addTo(map)
 
 // Shuffle-Funktion
 function shuffleArray(array) {
@@ -65,6 +81,7 @@ let allItems = [
   {name: "Long Beach", coords:[33.7670,-118.1890], type:"Hafen", country:"USA", revenue:9.384},
   {name: "New York und New Jersey", coords:[40.6681,-74.0451], type:"Hafen", country:"USA", revenue:8.986},
   {name: "Hamburg", coords:[53.5511,9.9937], type:"Hafen", country:"Deutschland", revenue:8.1},
+  
   {name: "Norfolk", coords:[36.8508,-76.2859], type:"Hafen", country:"USA", revenue:null},
   {name: "Charleston", coords:[32.7765,-79.9311], type:"Hafen", country:"USA", revenue:null},
   {name: "Savannah", coords:[32.0809,-81.0912], type:"Hafen", country:"USA", revenue:null},
@@ -99,12 +116,13 @@ let allItems = [
   {name: "Colombo", coords:[6.9271,79.8612], type:"Hafen", country:"Sri Lanka", revenue:null},
   {name: "Mombasa", coords:[-4.0435,39.6682], type:"Hafen", country:"Kenia", revenue:null},
   {name: "Pusan", coords:[35.1796,129.0756], type:"Hafen", country:"Südkorea", revenue:null},
-
+  
   // Seewege / Kanäle
-  {name:"Elbe", coords:[53.55,10.0], type:"Seeweg", info:"Fluss zur Nordsee"},
+  {name:"Elbe", coords:[53.75,9.4], type:"Seeweg", info:"Fluss zur Nordsee von Hamburg"},
   {name:"Suezkanal", coords:[30.5852,32.2656], type:"Seeweg", info:"Verbindet Mittelmeer und Rotes Meer"},
   {name:"Panamakanal", coords:[9.1012,-79.6992], type:"Seeweg", info:"Verbindet Atlantik und Pazifik"},
   {name:"Straße von Malakka", coords:[1.3,102.5], type:"Seeweg", info:"Wichtiger Seeweg zwischen Pazifik und Indischem Ozean"},
+  {name:"Straße von Gibraltar", coords:[35.96,-5.5], type:"Seeweg", info:"Wichtiger Seeweg zwischen Europa und Afrika"},
   {name:"Ärmelkanal", coords:[50.85,0.0], type:"Seeweg", info:"Zwischen England und Frankreich"},
   {name:"Nordsee", coords:[56.0,3.0], type:"Seeweg", info:"Zwischen UK, Deutschland, NL, DK"},
   {name:"Rotes Meer", coords:[20.0,38.0], type:"Seeweg", info:"Zwischen Afrika und Arabischer Halbinsel"},
@@ -112,6 +130,25 @@ let allItems = [
   {name:"Südchinesisches Meer", coords:[10.0,115.0], type:"Seeweg", info:"Teil des Pazifiks südlich von China"},
   {name:"Indischer Ozean", coords:[-10.0,80.0], type:"Seeweg", info:"Zwischen Afrika, Asien und Australien"}
 ];
+
+// Layer für alle Namen
+const portsLayer = L.layerGroup();
+
+allItems.forEach((item, index) => {
+  // einfacher Offset nach X/Y (z.B. je nach Index)
+  const offsetX = (index % 2 === 0 ? 10 : -10); // Pixel nach links/rechts
+  const offsetY = (index % 3 === 0 ? 10 : -10); // Pixel nach oben/unten
+
+  const label = L.marker(item.coords, {
+    icon: L.divIcon({
+      className: 'port-label',
+      html: item.name,
+      iconSize: null,
+      iconAnchor: [offsetX, offsetY] // Verschiebung
+    })
+  });
+  portsLayer.addLayer(label);
+});
 
 let items = [];
 function resetItems() {
@@ -138,6 +175,23 @@ function distance(lat1, lon1, lat2, lon2){
   return R * c;
 }
 
+document.getElementById('showCountries').addEventListener('change', function(e) {
+  if (e.target.checked) {
+    countryLabels.addTo(map);
+  } else {
+    countryLabels.removeFrom(map);
+    // alternativ: map.removeLayer(countryLabels);
+  }
+});
+
+document.getElementById('showItems').addEventListener('change', function(e){
+  if (e.target.checked) {
+    portsLayer.addTo(map);
+  } else {
+    map.removeLayer(portsLayer);
+  }
+});
+
 // Quiz-Funktion
 function showNextItem() {
   if(currentIndex >= items.length){
@@ -151,7 +205,7 @@ function showNextItem() {
 
   const item = items[currentIndex];
   document.getElementById('item-name').innerText = item.name;
-  document.getElementById('progress').innerText = `Item ${currentIndex+1} von ${items.length}`;
+  document.getElementById('progress').innerText = `Frage ${currentIndex+1} von ${items.length}`;
 
   selectedLatLng = null;
   if(playerMarker) map.removeLayer(playerMarker);
